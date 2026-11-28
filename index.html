@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>move</title>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --panel: #141414;
+    --border: #2a2a2a;
+    --text: #f2f2f2;
+    --muted: #888888;
+    --sq-light: #e5e5e5;
+    --sq-dark: #4a4a4a;
+    --sq-select: rgba(255, 255, 255, 0.45);
+    --sq-last: rgba(255, 255, 255, 0.25);
+    --accent: #ffffff;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+  }
+
+  .app {
+    display: grid;
+    grid-template-columns: auto 340px;
+    gap: 24px;
+    max-width: 1020px;
+    width: 100%;
+    align-items: start;
+  }
+
+  @media (max-width: 860px) {
+    .app {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+  }
+
+  .board-container {
+    position: relative;
+    width: min(88vw, 576px);
+    height: min(88vw, 576px);
+    border: 1px solid var(--border);
+    background: var(--panel);
+    user-select: none;
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    width: 100%;
+    height: 100%;
+  }
+
+  .sq {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+  }
+
+  .sq.light { background: var(--sq-light); color: #111; }
+  .sq.dark { background: var(--sq-dark); color: #eee; }
+
+  .sq.last-move::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--sq-last);
+    pointer-events: none;
+  }
+
+  .sq.selected::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--sq-select);
+    box-shadow: inset 0 0 0 3px #000;
+    pointer-events: none;
+  }
+
+  .sq.check {
+    background: radial-gradient(circle, #000 0%, #333 70%, transparent 100%) !important;
+  }
+
+  .dot {
+    width: 26%;
+    height: 26%;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .capture-ring {
+    position: absolute;
+    inset: 8%;
+    border-radius: 50%;
+    border: 4px solid rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .piece {
+    width: 82%;
+    height: 82%;
+    z-index: 3;
+    pointer-events: none;
+    transition: transform 0.08s ease;
+  }
+
+  .coord {
+    position: absolute;
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.65;
+    pointer-events: none;
+  }
+  .coord.file { bottom: 3px; right: 5px; }
+  .coord.rank { top: 3px; left: 5px; }
+
+  #arrow-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .sidebar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+  }
+
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+  }
+
+  .header h1 {
+    font-size: 16px;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+  }
+
+  .badge {
+    font-size: 11px;
+    padding: 2px 7px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+
+  .mode-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    background: var(--bg);
+    padding: 4px;
+    border: 1px solid var(--border);
+  }
+
+  .mode-btn {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    padding: 9px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+
+  .mode-btn.active {
+    background: var(--accent);
+    color: #000;
+  }
+
+  .eval-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .eval-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .eval-score {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .eval-bar-wrap {
+    width: 100%;
+    height: 6px;
+    background: #333;
+    overflow: hidden;
+  }
+
+  .eval-bar-fill {
+    height: 100%;
+    width: 50%;
+    background: #fff;
+    transition: width 0.25s ease;
+  }
+
+  .pv-line {
+    font-family: "SF Mono", "Fira Code", monospace;
+    font-size: 12px;
+    color: var(--muted);
+    min-height: 32px;
+    line-height: 1.4;
+    word-break: break-word;
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  button.action {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+
+  button.action:hover {
+    border-color: var(--accent);
+    background: #1d1d1d;
+  }
+
+  .settings {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+  }
+
+  select {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 5px 8px;
+    font-size: 12px;
+    outline: none;
+  }
+
+  .status {
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    text-align: center;
+  }
+
+  .moves-log {
+    height: 130px;
+    overflow-y: auto;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 8px 10px;
+    font-family: "SF Mono", monospace;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .moves-log span.w { color: var(--text); }
+
+  /* Модальное окно превращения пешки */
+  .promo-modal {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.82);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    z-index: 20;
+  }
+
+  .promo-choice {
+    width: 64px;
+    height: 64px;
+    background: var(--sq-light);
+    border: 2px solid #fff;
+    cursor: pointer;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .promo-choice:hover { transform: scale(1.06); }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="board-container">
+    <div id="board" class="board"></div>
+    <svg id="arrow-layer" viewBox="0 0 800 800"></svg>
+    <div id="promo-modal" class="promo-modal"></div>
+  </div>
+
+  <div class="sidebar">
+    <div class="header">
+      <h1>APEX ENGINE</h1>
+      <span class="badge">ALPHA-BETA + QSEARCH</span>
+    </div>
+
+    <div class="mode-switch">
+      <button id="btn-mode-play" class="mode-btn active" onclick="setMode('play')">1. Игра без подсказок</button>
+      <button id="btn-mode-hint" class="mode-btn" onclick="setMode('hint')">2. Лучший ход</button>
+    </div>
+
+    <div id="status" class="status">Ваш ход (Белые)</div>
+
+    <div id="eval-panel" class="eval-box" style="display: none;">
+      <div class="eval-header">
+        <span>Оценка позиции</span>
+        <span id="nodes-info">0 узлов</span>
+      </div>
+      <div class="eval-score" id="eval-score">0.00</div>
+      <div class="eval-bar-wrap">
+        <div id="eval-bar" class="eval-bar-fill"></div>
+      </div>
+      <div class="pv-line" id="pv-line">Лучший ход: ожидание...</div>
+    </div>
+
+    <div class="settings">
+      <span>Глубина поиска:</span>
+      <select id="depth-select" onchange="onSettingChange()">
+        <option value="3">Глубина 3 (Мгновенно)</option>
+        <option value="4" selected>Глубина 4 (Сильный)</option>
+        <option value="5">Глубина 5 (Максимум)</option>
+      </select>
+    </div>
+
+    <div class="controls">
+      <button class="action" onclick="newGame()">Новая партия</button>
+      <button class="action" onclick="flipBoard()">Перевернуть доску</button>
+      <button class="action" onclick="undoMove()">Отменить ход</button>
+      <button class="action" onclick="forceEngineMove()">Ход движка</button>
+    </div>
+
+    <div class="moves-log" id="moves-log"></div>
+  </div>
+</div>
+
+<script>
+/**
+ * APEX CHESS ENGINE (Pure JS)
+ * 0x88 board representation, NegaMax + Alpha-Beta, Quiescence Search,
+ * Zobrist Transposition Table, MVV-LVA, Killer Moves, PeSTO Evaluation, Opening Book.
+ */
+
+// Векторные SVG-фигуры в строгом классическом стиле
+const PIECE_SVGS = {
+  P: `<svg viewBox="0 0 45 45"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#fff" stroke="#000" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  N: `<svg viewBox="0 0 45 45"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18" fill="#fff"/><path d="M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10" fill="#fff"/><path d="M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z" fill="#000"/><path d="M 15 15.5 A 0.5 1.5 0 1 1 14,15.5 A 0.5 1.5 0 1 1 15 15.5 z" transform="matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)" fill="#000"/></g></svg>`,
+  B: `<svg viewBox="0 0 45 45"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g fill="#fff" stroke-linecap="butt"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.35.49-2.32.47-3-.5 1.35-1.46 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><path d="M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"/></g><path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" stroke-linejoin="miter"/></g></svg>`,
+  R: `<svg viewBox="0 0 45 45"><g fill="#fff" fill-rule="evenodd" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5" stroke-linecap="butt"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.5H14V17" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/><path d="M11 14h23" fill="none" stroke-linejoin="miter"/></g></svg>`,
+  Q: `<svg viewBox="0 0 45 45"><g fill="#fff" fill-rule="evenodd" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0zM24.5 7.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0zM41 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0zM16 8.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0zM33 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0z"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-14V25L7 14l2 12z" stroke-linecap="butt"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z" stroke-linecap="butt"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none"/></g></svg>`,
+  K: `<svg viewBox="0 0 45 45"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5" stroke-linejoin="miter"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="#fff" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="#fff"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0"/></g></svg>`,
+  p: `<svg viewBox="0 0 45 45"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="#181818" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  n: `<svg viewBox="0 0 45 45"><g fill="none" fill-rule="evenodd" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18" fill="#181818"/><path d="M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10" fill="#181818"/><path d="M 9.5 25.5 A 0.5 0.5 0 1 1 8.5,25.5 A 0.5 0.5 0 1 1 9.5 25.5 z" fill="#fff"/><path d="M 15 15.5 A 0.5 1.5 0 1 1 14,15.5 A 0.5 1.5 0 1 1 15 15.5 z" transform="matrix(0.866,0.5,-0.5,0.866,9.693,-5.173)" fill="#fff"/></g></svg>`,
+  b: `<svg viewBox="0 0 45 45"><g fill="none" fill-rule="evenodd" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><g fill="#181818" stroke-linecap="butt"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.35.49-2.32.47-3-.5 1.35-1.46 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><path d="M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"/></g><path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" stroke-linejoin="miter"/></g></svg>`,
+  r: `<svg viewBox="0 0 45 45"><g fill="#181818" fill-rule="evenodd" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12.5 32l1.5-2.5h17l1.5 2.5h-20zM12 36v-4h21v4H12z" stroke-linecap="butt"/><path d="M14 29.5v-13h17v13H14z" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M14 16.5L11 14h23l-3 2.5H14zM11 14V9h4v2h5V9h5v2h5V9h4v5H11z" stroke-linecap="butt"/><path d="M12 35.5h21M13 31.5h19M14 29.5h17M14 16.5h17M11 14h23" fill="none" stroke-linejoin="miter"/></g></svg>`,
+  q: `<svg viewBox="0 0 45 45"><g fill="#181818" fill-rule="evenodd" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><g stroke="none"><circle cx="6" cy="12" r="2.75" fill="#fff"/><circle cx="14" cy="9" r="2.75" fill="#fff"/><circle cx="22.5" cy="8" r="2.75" fill="#fff"/><circle cx="31" cy="9" r="2.75" fill="#fff"/><circle cx="39" cy="12" r="2.75" fill="#fff"/></g><path d="M9 26c8.5-1.5 21-1.5 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5 9 26z" stroke-linecap="butt"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z" stroke-linecap="butt"/><path d="M11 38.5a35 35 1 0 0 23 0" fill="none" stroke-linecap="butt"/><path d="M11 29a35 35 1 0 1 23 0M12.5 31.5h20M11.5 34.5a35 35 1 0 0 22 0" fill="none"/></g></svg>`,
+  k: `<svg viewBox="0 0 45 45"><g fill="none" fill-rule="evenodd" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6" stroke-linejoin="miter"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="#181818" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="#181818"/><path d="M20 8h5" stroke-linejoin="miter"/><path d="M32 29.5s8.5-4 6.03-9.65C34.15 14 25 18 22.5 24.5l.01 2.1-.01-2.1C20 18 9.906 14 6.997 19.85c-2.497 5.65 4.853 9 4.853 9M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0"/></g></svg>`
+};
+
+// Веса фигур (PeSTO) и позиционные таблицы (PST)
+const VALS = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000, p: -100, n: -320, b: -330, r: -500, q: -900, k: -20000 };
+const ABS_VALS = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000, p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+
+const PST = {
+  P: [
+     0,  0,  0,  0,  0,  0,  0,  0,
+    50, 50, 50, 50, 50, 50, 50, 50,
+    10, 10, 20, 30, 30, 20, 10, 10,
+     5,  5, 10, 25, 25, 10,  5,  5,
+     0,  0,  0, 20, 20,  0,  0,  0,
+     5, -5,-10,  0,  0,-10, -5,  5,
+     5, 10, 10,-20,-20, 10, 10,  5,
+     0,  0,  0,  0,  0,  0,  0,  0
+  ],
+  N: [
+    -50,-40,-30,-30,-30,-30,-40,-50,
+    -40,-20,  0,  0,  0,  0,-20,-40,
+    -30,  0, 10, 15, 15, 10,  0,-30,
+    -30,  5, 15, 20, 20, 15,  5,-30,
+    -30,  0, 15, 20, 20, 15,  0,-30,
+    -30,  5, 10, 15, 15, 10,  5,-30,
+    -40,-20,  0,  5,  5,  0,-20,-40,
+    -50,-40,-30,-30,-30,-30,-40,-50
+  ],
+  B: [
+    -20,-10,-10,-10,-10,-10,-10,-20,
+    -10,  0,  0,  0,  0,  0,  0,-10,
+    -10,  0,  5, 10, 10,  5,  0,-10,
+    -10,  5,  5, 10, 10,  5,  5,-10,
+    -10,  0, 10, 10, 10, 10,  0,-10,
+    -10, 10, 10, 10, 10, 10, 10,-10,
+    -10,  5,  0,  0,  0,  0,  5,-10,
+    -20,-10,-10,-10,-10,-10,-10,-20
+  ],
+  R: [
+      0,  0,  0,  0,  0,  0,  0,  0,
+      5, 10, 10, 10, 10, 10, 10,  5,
+     -5,  0,  0,  0,  0,  0,  0, -5,
+     -5,  0,  0,  0,  0,  0,  0, -5,
+     -5,  0,  0,  0,  0,  0,  0, -5,
+     -5,  0,  0,  0,  0,  0,  0, -5,
+     -5,  0,  0,  0,  0,  0,  0, -5,
+      0,  0,  0,  5,  5,  0,  0,  0
+  ],
+  Q: [
+    -20,-10,-10, -5, -5,-10,-10,-20,
+    -10,  0,  0,  0,  0,  0,  0,-10,
+    -10,  0,  5,  5,  5,  5,  0,-10,
+     -5,  0,  5,  5,  5,  5,  0, -5,
+      0,  0,  5,  5,  5,  5,  0, -5,
+    -10,  5,  5,  5,  5,  5,  0,-10,
+    -10,  0,  5,  0,  0,  0,  0,-10,
+    -20,-10,-10, -5, -5,-10,-10,-20
+  ],
+  K: [
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -20,-30,-30,-40,-40,-30,-30,-20,
+    -10,-20,-20,-20,-20,-20,-20,-10,
+     20, 20,  0,  0,  0,  0, 20, 20,
+     20, 30, 10,  0,  0, 10, 30, 20
+  ],
+  K_END: [
+    -50,-40,-30,-20,-20,-30,-40,-50,
+    -30,-20,-10,  0,  0,-10,-20,-30,
+    -30,-10, 20, 30, 30, 20,-10,-30,
+    -30,-10, 30, 40, 40, 30,-10,-30,
+    -30,-10, 30, 40, 40, 30,-10,-30,
+    -30,-10, 20, 30, 30, 20,-10,-30,
+    -30,-30,  0,  0,  0,  0,-30,-30,
+    -50,-30,-30,-30,-30,-30,-30,-50
+  ]
+};
+
+// Дебютная книга (популярные гроссмейстерские линии)
+const OPENING_BOOK = {
+  "": ["e2e4", "d2d4", "c2c4", "g1f3"],
+  "e2e4": ["c7c5", "e7e5", "e7e6", "c7c6"],
+  "e2e4 c7c5": ["g1f3", "b1c3"],
+  "e2e4 c7c5 g1f3": ["d7d6", "b8c6", "e7e6"],
+  "e2e4 e7e5": ["g1f3"],
+  "e2e4 e7e5 g1f3": ["b8c6"],
+  "e2e4 e7e5 g1f3 b8c6": ["f1b5", "f1c4"],
+  "d2d4": ["g8f6", "d7d5"],
+  "d2d4 g8f6": ["c2c4"],
+  "d2d4 g8f6 c2c4": ["e7e6", "g7g6"],
+  "d2d4 d7d5": ["c2c4"],
+  "d2d4 d7d5 c2c4": ["e7e6", "c7c6"]
+};
+
+// 0x88 представление доски
+let board = new Array(128).fill(null);
+let turn = 'w'; // 'w' или 'b'
+let castling = { K: true, Q: true, k: true, q: true };
+let epSquare = -1;
+let history = [];
+let moveHistoryUCI = [];
+let moveHistorySAN = [];
+
+// UI состояние
+let mode = 'play'; // 'play' (без подсказок) | 'hint' (показ лучшего хода)
+let flipped = false;
+let selectedSq = -1;
+let legalMovesCache = [];
+let lastMove = null;
+let nodesSearched = 0;
+
+// Zobrist Hashing для таблицы транспозиций
+const ZOBRIST_PIECES = {};
+const PIECE_KEYS = ['P','N','B','R','Q','K','p','n','b','r','q','k'];
+for (let p of PIECE_KEYS) {
+  ZOBRIST_PIECES[p] = new Uint32Array(128);
+  for (let i = 0; i < 128; i++) ZOBRIST_PIECES[p][i] = (Math.random() * 0xFFFFFFFF) >>> 0;
+}
+const ZOBRIST_TURN = (Math.random() * 0xFFFFFFFF) >>> 0;
+let tt = new Map();
+let killers = Array.from({ length: 64 }, () => [null, null]);
+
+function computeHash() {
+  let h = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      let sq = (r << 4) | c;
+      let p = board[sq];
+      if (p) h ^= ZOBRIST_PIECES[p][sq];
+    }
+  }
+  if (turn === 'b') h ^= ZOBRIST_TURN;
+  return h >>> 0;
+}
+
+function isWhite(p) { return p && p === p.toUpperCase(); }
+function isBlack(p) { return p && p === p.toLowerCase(); }
+function isEnemy(p, side) { return p && (side === 'w' ? isBlack(p) : isWhite(p)); }
+function isFriend(p, side) { return p && (side === 'w' ? isWhite(p) : isBlack(p)); }
+
+function initBoard() {
+  const start = [
+    ['r','n','b','q','k','b','n','r'],
+    ['p','p','p','p','p','p','p','p'],
+    [null,null,null,null,null,null,null,null],
+    [null,null,null,null,null,null,null,null],
+    [null,null,null,null,null,null,null,null],
+    [null,null,null,null,null,null,null,null],
+    ['P','P','P','P','P','P','P','P'],
+    ['R','N','B','Q','K','B','N','R']
+  ];
+  board.fill(null);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      board[(r << 4) | c] = start[r][c];
+    }
+  }
+  turn = 'w';
+  castling = { K: true, Q: true, k: true, q: true };
+  epSquare = -1;
+  history = [];
+  moveHistoryUCI = [];
+  moveHistorySAN = [];
+  selectedSq = -1;
+  lastMove = null;
+  tt.clear();
+}
+
+const KNIGHT_OFFS = [-33, -31, -18, -14, 14, 18, 31, 33];
+const BISHOP_OFFS = [-17, -15, 15, 17];
+const ROOK_OFFS = [-16, -1, 1, 16];
+const KING_OFFS = [-17, -16, -15, -1, 1, 15, 16, 17];
+
+function isSquareAttacked(sq, bySide) {
+  // Пешки
+  if (bySide === 'w') {
+    if (!((sq + 15) & 0x88) && board[sq + 15] === 'P') return true;
+    if (!((sq + 17) & 0x88) && board[sq + 17] === 'P') return true;
+  } else {
+    if (!((sq - 15) & 0x88) && board[sq - 15] === 'p') return true;
+    if (!((sq - 17) & 0x88) && board[sq - 17] === 'p') return true;
+  }
+  // Кони
+  const knight = bySide === 'w' ? 'N' : 'n';
+  for (let off of KNIGHT_OFFS) {
+    let t = sq + off;
+    if (!(t & 0x88) && board[t] === knight) return true;
+  }
+  // Король
+  const king = bySide === 'w' ? 'K' : 'k';
+  for (let off of KING_OFFS) {
+    let t = sq + off;
+    if (!(t & 0x88) && board[t] === king) return true;
+  }
+  // Слон / Ферзь
+  const bishop = bySide === 'w' ? 'B' : 'b';
+  const queen = bySide === 'w' ? 'Q' : 'q';
+  for (let off of BISHOP_OFFS) {
+    let t = sq + off;
+    while (!(t & 0x88)) {
+      let p = board[t];
+      if (p) {
+        if (p === bishop || p === queen) return true;
+        break;
+      }
+      t += off;
+    }
+  }
+  // Ладья / Ферзь
+  const rook = bySide === 'w' ? 'R' : 'r';
+  for (let off of ROOK_OFFS) {
+    let t = sq + off;
+    while (!(t & 0x88)) {
+      let p = board[t];
+      if (p) {
+        if (p === rook || p === queen) return true;
+        break;
+      }
+      t += off;
+    }
+  }
+  return false;
+}
+
+function findKing(side) {
+  const k = side === 'w' ? 'K' : 'k';
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      let sq = (r << 4) | c;
+      if (board[sq] === k) return sq;
+    }
+  }
+  return -1;
+}
+
+function generatePseudoMoves(side, capturesOnly = false) {
+  const moves = [];
+  const enemy = side === 'w' ? 'b' : 'w';
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      let sq = (r << 4) | c;
+      let p = board[sq];
+      if (!isFriend(p, side)) continue;
+      let type = p.toUpperCase();
+
+      if (type === 'P') {
+        let dir = side === 'w' ? -16 : 16;
+        let startRank = side === 'w' ? 6 : 1;
+        let promoRank = side === 'w' ? 0 : 7;
+
+        // Тихие ходы
+        if (!capturesOnly) {
+          let to1 = sq + dir;
+          if (!(to1 & 0x88) && !board[to1]) {
+            if ((to1 >> 4) === promoRank) {
+              for (let pr of ['Q','R','B','N']) moves.push({ from: sq, to: to1, promo: side === 'w' ? pr : pr.toLowerCase() });
+            } else {
+              moves.push({ from: sq, to: to1 });
+              if (r === startRank) {
+                let to2 = sq + dir * 2;
+                if (!board[to2]) moves.push({ from: sq, to: to2, doublePawn: true });
+              }
+            }
+          }
+        }
+        // Взятия
+        for (let capOff of [dir - 1, dir + 1]) {
+          let to = sq + capOff;
+          if (!(to & 0x88)) {
+            if (isEnemy(board[to], side)) {
+              if ((to >> 4) === promoRank) {
+                for (let pr of ['Q','R','B','N']) moves.push({ from: sq, to: to, cap: board[to], promo: side === 'w' ? pr : pr.toLowerCase() });
+              } else {
+                moves.push({ from: sq, to: to, cap: board[to] });
+              }
+            } else if (to === epSquare) {
+              moves.push({ from: sq, to: to, ep: true, cap: side === 'w' ? 'p' : 'P' });
+            }
+          }
+        }
+      } else if (type === 'N') {
+        for (let off of KNIGHT_OFFS) {
+          let to = sq + off;
+          if (!(to & 0x88)) {
+            let target = board[to];
+            if (!target && !capturesOnly) moves.push({ from: sq, to: to });
+            else if (isEnemy(target, side)) moves.push({ from: sq, to: to, cap: target });
+          }
+        }
+      } else if (type === 'K') {
+        for (let off of KING_OFFS) {
+          let to = sq + off;
+          if (!(to & 0x88)) {
+            let target = board[to];
+            if (!target && !capturesOnly) moves.push({ from: sq, to: to });
+            else if (isEnemy(target, side)) moves.push({ from: sq, to: to, cap: target });
+          }
+        }
+        // Рокировка
+        if (!capturesOnly && !isSquareAttacked(sq, enemy)) {
+          if (side === 'w' && sq === 0x74) {
+            if (castling.K && !board[0x75] && !board[0x76] && board[0x77] === 'R' && !isSquareAttacked(0x75, 'b') && !isSquareAttacked(0x76, 'b')) {
+              moves.push({ from: 0x74, to: 0x76, castle: 'K' });
+            }
+            if (castling.Q && !board[0x73] && !board[0x72] && !board[0x71] && board[0x70] === 'R' && !isSquareAttacked(0x73, 'b') && !isSquareAttacked(0x72, 'b')) {
+              moves.push({ from: 0x74, to: 0x72, castle: 'Q' });
+            }
+          } else if (side === 'b' && sq === 0x04) {
+            if (castling.k && !board[0x05] && !board[0x06] && board[0x07] === 'r' && !isSquareAttacked(0x05, 'w') && !isSquareAttacked(0x06, 'w')) {
+              moves.push({ from: 0x04, to: 0x06, castle: 'k' });
+            }
+            if (castling.q && !board[0x03] && !board[0x02] && !board[0x01] && board[0x00] === 'r' && !isSquareAttacked(0x03, 'w') && !isSquareAttacked(0x02, 'w')) {
+              moves.push({ from: 0x04, to: 0x02, castle: 'q' });
+            }
+          }
+        }
+      } else {
+        let offs = type === 'B' ? BISHOP_OFFS : (type === 'R' ? ROOK_OFFS : KING_OFFS);
+        for (let off of offs) {
+          let to = sq + off;
+          while (!(to & 0x88)) {
+            let target = board[to];
+            if (!target) {
+              if (!capturesOnly) moves.push({ from: sq, to: to });
+            } else {
+              if (isEnemy(target, side)) moves.push({ from: sq, to: to, cap: target });
+              break;
+            }
+            to += off;
+          }
+        }
+      }
+    }
+  }
+  return moves;
+}
+
+function makeMove(m) {
+  const state = {
+    moved: board[m.from],
+    captured: board[m.to],
+    castling: { ...castling },
+    epSquare: epSquare,
+    turn: turn
+  };
+
+  let piece = board[m.from];
+  board[m.to] = m.promo ? m.promo : piece;
+  board[m.from] = null;
+
+  if (m.ep) {
+    let capSq = turn === 'w' ? m.to + 16 : m.to - 16;
+    state.epCaptured = board[capSq];
+    board[capSq] = null;
+  }
+
+  if (m.castle) {
+    if (m.castle === 'K') { board[0x75] = 'R'; board[0x77] = null; }
+    if (m.castle === 'Q') { board[0x73] = 'R'; board[0x70] = null; }
+    if (m.castle === 'k') { board[0x05] = 'r'; board[0x07] = null; }
+    if (m.castle === 'q') { board[0x03] = 'r'; board[0x00] = null; }
+  }
+
+  // Обновление прав на рокировку
+  if (piece === 'K') { castling.K = false; castling.Q = false; }
+  if (piece === 'k') { castling.k = false; castling.q = false; }
+  if (m.from === 0x70 || m.to === 0x70) castling.Q = false;
+  if (m.from === 0x77 || m.to === 0x77) castling.K = false;
+  if (m.from === 0x00 || m.to === 0x00) castling.q = false;
+  if (m.from === 0x07 || m.to === 0x07) castling.k = false;
+
+  epSquare = m.doublePawn ? (turn === 'w' ? m.from - 16 : m.from + 16) : -1;
+  turn = turn === 'w' ? 'b' : 'w';
+  return state;
+}
+
+function unmakeMove(m, state) {
+  turn = state.turn;
+  castling = state.castling;
+  epSquare = state.epSquare;
+
+  board[m.from] = state.moved;
+  board[m.to] = state.captured;
+
+  if (m.ep) {
+    let capSq = turn === 'w' ? m.to + 16 : m.to - 16;
+    board[capSq] = state.epCaptured;
+  }
+
+  if (m.castle) {
+    if (m.castle === 'K') { board[0x77] = 'R'; board[0x75] = null; }
+    if (m.castle === 'Q') { board[0x70] = 'R'; board[0x73] = null; }
+    if (m.castle === 'k') { board[0x07] = 'r'; board[0x05] = null; }
+    if (m.castle === 'q') { board[0x00] = 'r'; board[0x03] = null; }
+  }
+}
+
+function generateLegalMoves(side, capturesOnly = false) {
+  const pseudo = generatePseudoMoves(side, capturesOnly);
+  const legal = [];
+  const enemy = side === 'w' ? 'b' : 'w';
+
+  for (let m of pseudo) {
+    const st = makeMove(m);
+    const kSq = findKing(side);
+    if (kSq !== -1 && !isSquareAttacked(kSq, enemy)) {
+      legal.push(m);
+    }
+    unmakeMove(m, st);
+  }
+  return legal;
+}
+
+// Статическая оценка позиции с учётом фазы игры и структуры
+function evaluate() {
+  let score = 0;
+  let phase = 0; // 0 = глубокий эндшпиль, 24 = начало игры
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      let sq = (r << 4) | c;
+      let p = board[sq];
+      if (!p) continue;
+      let type = p.toUpperCase();
+      if (type === 'N' || type === 'B') phase += 1;
+      else if (type === 'R') phase += 2;
+      else if (type === 'Q') phase += 4;
+    }
+  }
+  if (phase > 24) phase = 24;
+  let isEndgame = phase <= 8;
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      let sq = (r << 4) | c;
+      let p = board[sq];
+      if (!p) continue;
+
+      let w = isWhite(p);
+      let type = p.toUpperCase();
+      let pstIdx = w ? (r * 8 + c) : ((7 - r) * 8 + c);
+
+      let posBonus = 0;
+      if (type === 'K') {
+        posBonus = isEndgame ? PST.K_END[pstIdx] : PST.K[pstIdx];
+      } else {
+        posBonus = PST[type][pstIdx];
+      }
+
+      if (w) {
+        score += VALS[p] + posBonus;
+      } else {
+        score += VALS[p] - posBonus;
+      }
+    }
+  }
+
+  return turn === 'w' ? score : -score;
+}
+
+// Сортировка ходов: TT -> Взятия (MVV-LVA) -> Превращения -> Killer-ходы -> Тихие
+function scoreMove(m, ttMove, ply) {
+  if (ttMove && m.from === ttMove.from && m.to === ttMove.to && m.promo === ttMove.promo) return 100000;
+  let s = 0;
+  if (m.cap) {
+    let victim = ABS_VALS[m.cap] || 100;
+    let attacker = ABS_VALS[board[m.from]] || 100;
+    s += 10000 + victim * 10 - attacker;
+  }
+  if (m.promo) s += 9000 + ABS_VALS[m.promo];
+  if (!m.cap && killers[ply]) {
+    if (killers[ply][0] && killers[ply][0].from === m.from && killers[ply][0].to === m.to) s += 5000;
+    else if (killers[ply][1] && killers[ply][1].from === m.from && killers[ply][1].to === m.to) s += 4500;
+  }
+  return s;
+}
+
+// Quiescence Search (поиск спокойствия — дочитывает все взятия до конца, исключая эффект горизонта)
+function quiescence(alpha, beta) {
+  nodesSearched++;
+  let standPat = evaluate();
+  if (standPat >= beta) return beta;
+  if (alpha < standPat) alpha = standPat;
+
+  let captures = generateLegalMoves(turn, true);
+  captures.sort((a, b) => scoreMove(b, null, 0) - scoreMove(a, null, 0));
+
+  for (let m of captures) {
+    let st = makeMove(m);
+    let score = -quiescence(-beta, -alpha);
+    unmakeMove(m, st);
+
+    if (score >= beta) return beta;
+    if (score > alpha) alpha = score;
+  }
+  return alpha;
+}
+
+// Главный алгоритм NegaMax + Alpha-Beta + Transposition Table
+function alphaBeta(depth, alpha, beta, ply) {
+  nodesSearched++;
+  let origAlpha = alpha;
+  let hash = computeHash();
+  let ttEntry = tt.get(hash);
+
+  if (ttEntry && ttEntry.depth >= depth && ply > 0) {
+    if (ttEntry.flag === 0) return ttEntry.score;
+    if (ttEntry.flag === -1 && ttEntry.score <= alpha) return ttEntry.score;
+    if (ttEntry.flag === 1 && ttEntry.score >= beta) return ttEntry.score;
+  }
+
+  let enemy = turn === 'w' ? 'b' : 'w';
+  let inCheck = isSquareAttacked(findKing(turn), enemy);
+  if (inCheck) depth++; // Продление при шахе
+
+  if (depth <= 0) {
+    return quiescence(alpha, beta);
+  }
+
+  let moves = generateLegalMoves(turn, false);
+  if (moves.length === 0) {
+    if (inCheck) return -19000 + ply; // Мат (чем быстрее, тем выше оценка)
+    return 0; // Пат
+  }
+
+  let ttMove = ttEntry ? ttEntry.bestMove : null;
+  moves.sort((a, b) => scoreMove(b, ttMove, ply) - scoreMove(a, ttMove, ply));
+
+  let bestScore = -Infinity;
+  let bestMove = moves[0];
+
+  for (let m of moves) {
+    let st = makeMove(m);
+    let score = -alphaBeta(depth - 1, -beta, -alpha, ply + 1);
+    unmakeMove(m, st);
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestMove = m;
+    }
+    if (score > alpha) {
+      alpha = score;
+    }
+    if (alpha >= beta) {
+      if (!m.cap && killers[ply]) {
+        killers[ply][1] = killers[ply][0];
+        killers[ply][0] = m;
+      }
+      break;
+    }
+  }
+
+  let flag = 0;
+  if (bestScore <= origAlpha) flag = -1;
+  else if (bestScore >= beta) flag = 1;
+
+  if (tt.size > 150000) tt.clear();
+  tt.set(hash, { depth, score: bestScore, flag, bestMove });
+
+  return bestScore;
+}
+
+// Итеративное углубление + извлечение главной линии (PV)
+function searchBestMove(maxDepth) {
+  nodesSearched = 0;
+
+  // Проверка дебютной книги
+  const histStr = moveHistoryUCI.join(' ');
+  if (OPENING_BOOK[histStr]) {
+    const bookMoves = OPENING_BOOK[histStr];
+    const uci = bookMoves[Math.floor(Math.random() * bookMoves.length)];
+    const parsed = uciToMove(uci);
+    if (parsed) {
+      return { bestMove: parsed, score: 0.25, pv: [uci], nodes: 1, isBook: true };
+    }
+  }
+
+  let bestMove = null;
+  let bestScore = 0;
+
+  for (let d = 1; d <= maxDepth; d++) {
+    bestScore = alphaBeta(d, -Infinity, Infinity, 0);
+    let entry = tt.get(computeHash());
+    if (entry && entry.bestMove) bestMove = entry.bestMove;
+  }
+
+  // Извлечение PV-линии из таблицы транспозиций
+  let pv = [];
+  let savedStates = [];
+  let seenHashes = new Set();
+  for (let i = 0; i < maxDepth + 2; i++) {
+    let h = computeHash();
+    if (seenHashes.has(h)) break;
+    seenHashes.add(h);
+    let entry = tt.get(h);
+    if (!entry || !entry.bestMove) break;
+    let m = entry.bestMove;
+    pv.push(moveToUCI(m));
+    savedStates.push({ m, st: makeMove(m) });
+  }
+  for (let i = savedStates.length - 1; i >= 0; i--) {
+    unmakeMove(savedStates[i].m, savedStates[i].st);
+  }
+
+  // Приводим оценку к виду с точки зрения белых (в пешках)
+  let whiteScore = turn === 'w' ? bestScore : -bestScore;
+  return { bestMove, score: whiteScore / 100, pv, nodes: nodesSearched, isBook: false };
+}
+
+function sqToAlgebraic(sq) {
+  const files = 'abcdefgh';
+  const r = sq >> 4;
+  const c = sq & 7;
+  return files[c] + (8 - r);
+}
+
+function algebraicToSq(alg) {
+  const c = alg.charCodeAt(0) - 97;
+  const r = 8 - parseInt(alg[1], 10);
+  return (r << 4) | c;
+}
+
+function moveToUCI(m) {
+  return sqToAlgebraic(m.from) + sqToAlgebraic(m.to) + (m.promo ? m.promo.toLowerCase() : '');
+}
+
+function uciToMove(uci) {
+  const from = algebraicToSq(uci.slice(0, 2));
+  const to = algebraicToSq(uci.slice(2, 4));
+  const promo = uci[4] || null;
+  const legals = generateLegalMoves(turn);
+  return legals.find(m => m.from === from && m.to === to && (!promo || (m.promo && m.promo.toLowerCase() === promo)));
+}
+
+// --- UI И ОТРИСОВКА ---
+
+function renderBoard() {
+  const boardEl = document.getElementById('board');
+  boardEl.innerHTML = '';
+
+  const kingSq = findKing(turn);
+  const inCheck = kingSq !== -1 && isSquareAttacked(kingSq, turn === 'w' ? 'b' : 'w');
+
+  for (let i = 0; i < 64; i++) {
+    let r = flipped ? 7 - Math.floor(i / 8) : Math.floor(i / 8);
+    let c = flipped ? 7 - (i % 8) : (i % 8);
+    let sq = (r << 4) | c;
+
+    const sqEl = document.createElement('div');
+    const isLight = (r + c) % 2 === 0;
+    sqEl.className = `sq ${isLight ? 'light' : 'dark'}`;
+
+    if (lastMove && (lastMove.from === sq || lastMove.to === sq)) sqEl.classList.add('last-move');
+    if (selectedSq === sq) sqEl.classList.add('selected');
+    if (inCheck && sq === kingSq) sqEl.classList.add('check');
+
+    // Координаты по краям
+    if ((!flipped && c === 0) || (flipped && c === 7)) {
+      const rankLbl = document.createElement('span');
+      rankLbl.className = 'coord rank';
+      rankLbl.textContent = 8 - r;
+      sqEl.appendChild(rankLbl);
+    }
+    if ((!flipped && r === 7) || (flipped && r === 0)) {
+      const fileLbl = document.createElement('span');
+      fileLbl.className = 'coord file';
+      fileLbl.textContent = 'abcdefgh'[c];
+      sqEl.appendChild(fileLbl);
+    }
+
+    // Фигура
+    const p = board[sq];
+    if (p) {
+      const pieceWrap = document.createElement('div');
+      pieceWrap.className = 'piece';
+      pieceWrap.innerHTML = PIECE_SVGS[p];
+      sqEl.appendChild(pieceWrap);
+    }
+
+    // Подсветка доступных ходов выбранной фигуры
+    if (selectedSq !== -1) {
+      const targetMove = legalMovesCache.find(m => m.from === selectedSq && m.to === sq);
+      if (targetMove) {
+        const marker = document.createElement('div');
+        marker.className = p ? 'capture-ring' : 'dot';
+        sqEl.appendChild(marker);
+      }
+    }
+
+    sqEl.onclick = () => onSquareClick(sq);
+    boardEl.appendChild(sqEl);
+  }
+}
+
+function drawArrow(fromSq, toSq) {
+  const svg = document.getElementById('arrow-layer');
+  svg.innerHTML = '';
+  if (mode !== 'hint' || fromSq === undefined || toSq === undefined) return;
+
+  const getCenter = (sq) => {
+    let r = sq >> 4;
+    let c = sq & 7;
+    if (flipped) { r = 7 - r; c = 7 - c; }
+    return { x: c * 100 + 50, y: r * 100 + 50 };
+  };
+
+  const p1 = getCenter(fromSq);
+  const p2 = getCenter(toSq);
+
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const angle = Math.atan2(dy, dx);
+  const len = Math.hypot(dx, dy);
+  const shorten = 22;
+  const ex = p1.x + Math.cos(angle) * (len - shorten);
+  const ey = p1.y + Math.sin(angle) * (len - shorten);
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arrowhead" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto">
+        <polygon points="0 0, 4 2, 0 4" fill="#000000" stroke="#ffffff" stroke-width="0.4"/>
+      </marker>
+    </defs>
+    <line x1="${p1.x}" y1="${p1.y}" x2="${ex}" y2="${ey}"
+          stroke="#ffffff" stroke-width="16" stroke-linecap="round" opacity="0.9"/>
+    <line x1="${p1.x}" y1="${p1.y}" x2="${ex}" y2="${ey}"
+          stroke="#000000" stroke-width="10" stroke-linecap="round"
+          marker-end="url(#arrowhead)" opacity="0.95"/>
+  `;
+}
+
+function onSquareClick(sq) {
+  // В режиме игры без подсказок блокируем клики во время хода черных (движка)
+  if (mode === 'play' && turn === 'b') return;
+
+  if (selectedSq !== -1) {
+    const matching = legalMovesCache.filter(m => m.from === selectedSq && m.to === sq);
+    if (matching.length > 0) {
+      if (matching.length > 1) {
+        showPromotionDialog(matching);
+      } else {
+        executeMove(matching[0]);
+      }
+      return;
+    }
+  }
+
+  if (isFriend(board[sq], turn)) {
+    selectedSq = sq;
+    legalMovesCache = generateLegalMoves(turn);
+  } else {
+    selectedSq = -1;
+  }
+  renderBoard();
+}
+
+function showPromotionDialog(promoMoves) {
+  const modal = document.getElementById('promo-modal');
+  modal.innerHTML = '';
+  modal.style.display = 'flex';
+  for (let m of promoMoves) {
+    const btn = document.createElement('div');
+    btn.className = 'promo-choice';
+    btn.innerHTML = PIECE_SVGS[m.promo];
+    btn.onclick = () => {
+      modal.style.display = 'none';
+      executeMove(m);
+    };
+    modal.appendChild(btn);
+  }
+}
+
+function executeMove(m) {
+  const uci = moveToUCI(m);
+  const st = makeMove(m);
+  history.push({ m, st });
+  moveHistoryUCI.push(uci);
+  moveHistorySAN.push(uci);
+  lastMove = m;
+  selectedSq = -1;
+  document.getElementById('arrow-layer').innerHTML = '';
+
+  renderBoard();
+  updateMoveLog();
+
+  if (checkGameOver()) return;
+
+  if (mode === 'play' && turn === 'b') {
+    document.getElementById('status').textContent = 'Движок рассчитывает ответ...';
+    setTimeout(() => {
+      const depth = parseInt(document.getElementById('depth-select').value, 10);
+      const res = searchBestMove(depth);
+      if (res.bestMove) {
+        const bUci = moveToUCI(res.bestMove);
+        const bSt = makeMove(res.bestMove);
+        history.push({ m: res.bestMove, st: bSt });
+        moveHistoryUCI.push(bUci);
+        moveHistorySAN.push(bUci);
+        lastMove = res.bestMove;
+        renderBoard();
+        updateMoveLog();
+        checkGameOver();
+      }
+    }, 30);
+  } else if (mode === 'hint') {
+    runAnalysis();
+  }
+}
+
+function runAnalysis() {
+  if (mode !== 'hint') return;
+  document.getElementById('status').textContent = `Анализ (${turn === 'w' ? 'ход белых' : 'ход чёрных'})...`;
+  setTimeout(() => {
+    const depth = parseInt(document.getElementById('depth-select').value, 10);
+    const res = searchBestMove(depth);
+    if (res.bestMove) {
+      drawArrow(res.bestMove.from, res.bestMove.to);
+
+      let scoreText = '';
+      if (Math.abs(res.score) > 150) {
+        let mateIn = Math.ceil((190 - Math.abs(res.score)) / 2);
+        scoreText = (res.score > 0 ? '+M' : '-M') + Math.max(1, mateIn);
+      } else {
+        scoreText = (res.score >= 0 ? '+' : '') + res.score.toFixed(2);
+      }
+
+      document.getElementById('eval-score').textContent = scoreText;
+      document.getElementById('nodes-info').textContent = res.isBook ? 'Дебютная книга' : `${res.nodes.toLocaleString()} узлов`;
+      document.getElementById('pv-line').textContent = `Лучший ход: ${moveToUCI(res.bestMove)} | Линия: ${res.pv.join(' ')}`;
+
+      // Шкала преимущества (сигмоида)
+      const winPct = 50 + 50 * (2 / (1 + Math.exp(-0.4 * res.score)) - 1);
+      document.getElementById('eval-bar').style.width = `${Math.max(4, Math.min(96, winPct))}%`;
+    }
+    checkGameOver();
+  }, 20);
+}
+
+function checkGameOver() {
+  const legals = generateLegalMoves(turn);
+  const inCheck = isSquareAttacked(findKing(turn), turn === 'w' ? 'b' : 'w');
+  const statusEl = document.getElementById('status');
+
+  if (legals.length === 0) {
+    if (inCheck) {
+      statusEl.textContent = turn === 'w' ? 'Мат. Победа чёрных.' : 'Мат. Победа белых.';
+    } else {
+      statusEl.textContent = 'Ничья (Пат).';
+    }
+    return true;
+  }
+
+  if (mode === 'play') {
+    statusEl.textContent = turn === 'w' ? 'Ваш ход (Белые)' : 'Ход чёрных';
+  } else {
+    statusEl.textContent = turn === 'w' ? 'Режим анализа — Ход белых' : 'Режим анализа — Ход чёрных';
+  }
+  return false;
+}
+
+function setMode(newMode) {
+  mode = newMode;
+  document.getElementById('btn-mode-play').classList.toggle('active', mode === 'play');
+  document.getElementById('btn-mode-hint').classList.toggle('active', mode === 'hint');
+  document.getElementById('eval-panel').style.display = mode === 'hint' ? 'flex' : 'none';
+  document.getElementById('arrow-layer').innerHTML = '';
+
+  if (mode === 'hint') {
+    runAnalysis();
+  } else {
+    checkGameOver();
+    if (turn === 'b') {
+      // Если переключились в режим игры на ходе чёрных — движок сразу делает ход
+      forceEngineMove();
+    }
+  }
+}
+
+function forceEngineMove() {
+  if (generateLegalMoves(turn).length === 0) return;
+  const depth = parseInt(document.getElementById('depth-select').value, 10);
+  const res = searchBestMove(depth);
+  if (res.bestMove) {
+    executeMove(res.bestMove);
+  }
+}
+
+function undoMove() {
+  if (history.length === 0) return;
+  // В режиме игры против движка отменяем оба полухода (ход движка и ход игрока)
+  const steps = (mode === 'play' && turn === 'w' && history.length >= 2) ? 2 : 1;
+  for (let i = 0; i < steps; i++) {
+    const last = history.pop();
+    if (last) {
+      unmakeMove(last.m, last.st);
+      moveHistoryUCI.pop();
+      moveHistorySAN.pop();
+    }
+  }
+  lastMove = history.length > 0 ? history[history.length - 1].m : null;
+  selectedSq = -1;
+  document.getElementById('arrow-layer').innerHTML = '';
+  renderBoard();
+  updateMoveLog();
+  if (mode === 'hint') runAnalysis();
+  else checkGameOver();
+}
+
+function flipBoard() {
+  flipped = !flipped;
+  renderBoard();
+  if (mode === 'hint') runAnalysis();
+}
+
+function newGame() {
+  initBoard();
+  document.getElementById('arrow-layer').innerHTML = '';
+  renderBoard();
+  updateMoveLog();
+  if (mode === 'hint') runAnalysis();
+  else checkGameOver();
+}
+
+function onSettingChange() {
+  if (mode === 'hint') runAnalysis();
+}
+
+function updateMoveLog() {
+  const logEl = document.getElementById('moves-log');
+  let html = '';
+  for (let i = 0; i < moveHistorySAN.length; i += 2) {
+    let num = Math.floor(i / 2) + 1;
+    let wMove = moveHistorySAN[i] || '';
+    let bMove = moveHistorySAN[i + 1] || '';
+    html += `<div>${num}. <span class="w">${wMove}</span> ${bMove}</div>`;
+  }
+  logEl.innerHTML = html;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+// Запуск
+initBoard();
+renderBoard();
+</script>
+</body>
+</html>
